@@ -159,6 +159,32 @@ plus a wrapper that runs any command under it. Read `sandbox/README.md` before t
 unrestricted *read* by design, and it permits writes to the system temp directories as well as to the
 run's own, both of which are easy to assume away.
 
+## Literature
+
+Five tools for reading, mapping and tracking papers, built on the same rule as the checks above: a result
+nobody checked is reported as unchecked, never as fine. Unlike the checks, three of them fetch
+paper metadata when asked to (Crossref, PubMed, bioRxiv), always through `egress.urlopen`, which checks the
+first URL and every redirect against the allowlist. Two more connections stay on your machine or go where
+you point them: `zotero_note` pings Zotero on 127.0.0.1, and `littrack`'s optional model endpoint
+(`$LITTRACK_MODEL_URL`, off by default) is whatever address you set. Their user-facing text (workbook, page,
+daily list) is Chinese.
+
+| module | what it does | what it refuses |
+|---|---|---|
+| `litbatch` | many papers x the same fields, one JSON record per paper, exported to a workbook | a value without a verbatim quote from that paper; a quote that belongs to another paper (row swap); a number absent from the paper; a milli- unit from text with font damage until the page was looked at |
+| `zotero_map` | one offline HTML page of how the papers in a Zotero library cite each other, with filters, timeline and explained recommendations | calling a paper isolated when it has no full text to look in; treating another paper's PDF or a correction notice as an item's full text |
+| `zotero_missing` | works that several library papers cite and the library does not hold | counting two editions or two entries of one paper twice |
+| `zotero_note` | reading notes linked to Zotero items; on request, scripts the person pastes into Zotero to add a note | writing to Zotero itself; a note not declared published-only, or containing a denylisted term, a registered sequence or a local path |
+| `littrack` | new papers from journals (Crossref), PubMed and bioRxiv into a ranked daily list; the topic lives in a profile (`littrack_example.json`) | moving a source's checkpoint after a failed or partial fetch; dropping a paper the model did not answer for |
+
+```bash
+python -m artifactaudit.litbatch --selftest
+python -m artifactaudit.zotero_map --out map.html            # reads ~/Zotero/zotero.sqlite, read-only
+python -m artifactaudit.littrack --profile my-topic.json     # copy littrack_example.json first
+```
+
+Zotero's own database is read from a copy, including its `-wal` file, and is never written.
+
 ## Wiring it into an agent
 
 No framework dependency here on purpose. Any runtime with a pre-tool hook can call these. Note the walk:
@@ -195,9 +221,11 @@ def before_tool(name: str, args: dict) -> tuple[bool, str]:
 
 ## Scope and honesty
 
-Every function in the seven shipped modules is deterministic. All of them are covered by the test suite
-except `ingest`'s text-extraction path (`extract_text`, `pdf_text`, `pptx_text`, `ocr_pdf`,
-`format_inventory`). The checks are **necessary, not sufficient**, and each has a limit worth knowing
+Every function in the seven integrity and confinement modules is deterministic. All of them are covered by
+the test suite except `ingest`'s text-extraction path (`extract_text`, `pdf_text`, `pptx_text`, `ocr_pdf`,
+`format_inventory`). The literature tools are covered by their own self-tests, run by the suite; their
+network paths (Crossref, PubMed, bioRxiv, a model endpoint) and the scripts `zotero_note` prepares for
+Zotero's Run JavaScript window are not exercised by CI. The checks are **necessary, not sufficient**, and each has a limit worth knowing
 before you rely on it:
 
 - `xref` cites only the first figure of a list or a range: `Figures 4 and 5` yields `Figure 4`, and
@@ -213,6 +241,14 @@ before you rely on it:
   scheme is invisible to it — `scp`, `rsync -e ssh`, a git remote over SSH, `nc`. For those it returns
   "nothing offending", which is not the same as "nothing leaves". It covers the fetch-shaped half of the
   problem; the kernel sandbox is what closes the rest.
+- `litbatch` proves that a quote occurs in the paper, not that it supports the value next to it.
+- `zotero_map` finds citations by DOI, or by volume + first page + year + first author's surname, in the
+  full text Zotero indexed. How many citations it finds depends on how much full text Zotero indexed;
+  `--crossref` adds the reference lists Crossref holds and shows what the text search missed. A paper
+  without indexed full text cannot cite anything on the map.
+- `littrack`'s ranking is a sum of weighted words and library citations, not a judgement of quality; a
+  journal paper whose title and abstract carry none of the profile's words, and whose reference list is
+  not deposited, is not kept.
 - Passing every check does not mean the figures are right.
 
 See [PROVENANCE.md](PROVENANCE.md) for where this code came from and exactly what was changed.

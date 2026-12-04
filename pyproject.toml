@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "artifactaudit"
-version = "0.1.0"
+version = "0.2.0"
 description = "Deterministic guardrails for AI-assisted research: artifact-integrity audits and host confinement for unpublished data"
 readme = "README.md"
 requires-python = ">=3.10"
@@ -19,11 +19,14 @@ dependencies = []   # the core is pure stdlib on purpose
 
 [project.optional-dependencies]
 # Only the document-extraction path needs anything beyond the standard library.
-documents = ["pypdf>=4.0", "openpyxl>=3.1"] # ingest text extraction from .pdf / .xlsx
+documents = ["pypdf>=4.0", "openpyxl>=3.1"] # ingest text extraction from .pdf / .xlsx; litbatch workbook export
 dev = ["pytest>=7.0"]
 
 [tool.setuptools.packages.find]
 include = ["artifactaudit*"]
+
+[tool.setuptools.package-data]
+artifactaudit = ["zotero_map_template.html", "littrack_example.json"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

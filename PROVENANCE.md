@@ -87,10 +87,35 @@ What the audit changed, beyond the individual fixes:
 
 ## What is deliberately absent
 
-The private agent's research layer — literature ingestion, structure and docking runners, molecular
-dynamics and quantum-chemistry interfaces, the experiment ledger, the skills, the memory store, every
-state file, and the confidential-sequence registry itself — is not here and is not extractable from what
-is here.
+The private agent's research layer — its own literature ingestion and reading queues, structure and docking
+runners, molecular dynamics and quantum-chemistry interfaces, the experiment ledger, the skills, the memory
+store, every state file, and the confidential-sequence registry itself — is not here and is not extractable
+from what is here. The literature tools added in 0.2.0 are described in their own section below.
+
+## The literature tools (0.2.0)
+
+`litbatch`, `zotero_map`, `zotero_missing`, `zotero_note` and `littrack` are **ports**, not whitelist copies.
+Their private originals mix the code with what it was pointed at, so copying them and rewriting the sensitive
+sentences would have needed a redaction for nearly every comment, and each future edit of the original would
+have broken a redaction. Instead, a reviewed public version is kept separately, and each release compares it
+with the original function by function and reports every function that has drifted, so a
+fix made privately is not silently missing here.
+
+What the port removed or replaced:
+
+- **The research topic.** The tracker's keep words, title weights, journal list, PubMed queries and the
+  sentence put to the model named a research direction. They moved into a profile file; the bundled example
+  is from an unrelated field.
+- **Machine and harness specifics:** state paths, the private notes and denylist mechanisms (replaced by
+  `$ARTIFACTAUDIT_NOTES`, `$ARTIFACTAUDIT_DENYLIST` and `artifactaudit.confidential`), a fixed model host
+  and model name (replaced by any OpenAI-compatible endpoint, off by default), cross-file
+  loading by path (replaced by package imports), and a one-time migration from an older tool.
+- **Provenance narration:** where the tools came from, when, and what they found in one person's library.
+- **Fixtures:** a real person's name, real paper identifiers and titles that named a research topic were
+  replaced by invented ones; the tracker's test clock is computed rather than written out.
+
+The same gates ran over the ports as over every other file, with their scope widened to the `.html` template
+and the `.json` profile, which the earlier gates did not read.
 
 ## Test fixtures
 

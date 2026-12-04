@@ -1,0 +1,57 @@
+{
+ "_comment": "Worked example of a littrack profile, from a field chosen only as an illustration. Copy it and put your own topic in. keep_words: a paper with none of them in title or abstract (and citing nothing in your Zotero library) is not kept. title_weights: regex -> points when it matches the title (a quarter in the abstract). downweight: weights whose regex contains one of `terms` count a quarter unless `unless` matches the text. journals: ISSN -> short name, fetched from Crossref by creation date. pubmed: queries in PubMed syntax. tiers: score thresholds for groups A and B.",
+ "topic": "mechanisms of antimicrobial resistance in bacteria: resistance enzymes, efflux, target modification, tolerance and their genetics.",
+ "keep_words": [
+  "antimicrobial resistance",
+  "antibiotic resistance",
+  "beta-lactamase",
+  "carbapenemase",
+  "efflux pump",
+  "persister",
+  "tolerance",
+  "resistance gene",
+  "colistin",
+  "aminoglycoside",
+  "fluoroquinolone",
+  "vancomycin"
+ ],
+ "title_weights": {
+  "beta-lactamase|carbapenemase": 5,
+  "efflux pump|efflux": 4,
+  "persister|tolerance": 3,
+  "resistance gene|resistome": 3,
+  "colistin|mcr-\\d": 4,
+  "antimicrobial resistance|antibiotic resistance": 3,
+  "horizontal gene transfer|plasmid": 2,
+  "crystal structure|cryo-?em": 1
+ },
+ "downweight": {
+  "terms": [
+   "tolerance",
+   "efflux"
+  ],
+  "unless": "bacteri|antibiotic|antimicrobial"
+ },
+ "journals": {
+  "1476-4687": "Nature",
+  "1095-9203": "Science",
+  "1091-6490": "PNAS",
+  "2041-1723": "Nat Commun",
+  "2375-2548": "Sci Adv",
+  "2050-084X": "eLife",
+  "1553-7374": "PLoS Pathog",
+  "2150-7511": "mBio",
+  "2058-5276": "Nat Microbiol",
+  "1098-6596": "Antimicrob Agents Chemother",
+  "1460-2091": "J Antimicrob Chemother"
+ },
+ "pubmed": [
+  "\"beta-lactamase\"[tiab] AND (structure[tiab] OR mechanism[tiab])",
+  "\"efflux pump\"[tiab] AND (antibiotic[tiab] OR antimicrobial[tiab])",
+  "persister[tiab] AND (antibiotic[tiab] OR tolerance[tiab])"
+ ],
+ "tiers": [
+  8,
+  4
+ ]
+}

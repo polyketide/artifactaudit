@@ -31,6 +31,10 @@ _REF = re.compile(r"\b(Fig(?:ure|\.)?|Table|Scheme)s?\.?\s*(S?\d{1,3}|Sx|XX|x)(?
 # on a manuscript about to be submitted, so it is not suppressed.
 _PLACEHOLDER = re.compile(
     r"\[(?:ID|IDs|n|x|\d+|to be [^\]]*|PDB[^\]]*)\]"
+    # an editorial marker a human must clear before submission: `[TO CONFIRM: ...]`, `[CHECK ...]`,
+    # `[TBD]` and the like. A rule that knows only the `[to be ...]` wording misses the rest of the
+    # family, so match the bracketed markers by shape.
+    r"|\[(?:TO\s+)?(?:CONFIRM|CHECK|VERIFY|TBD|FIXME|XXX)\b[^\]]*\]"
     r"|\bn\s*=\s*\[[^\]]*\]"
     r"|\b(?:Fig(?:ure|\.)?)\s*(?:Sx|XX|x)\b"
     r"|\bSx\b|\bXX\b"
