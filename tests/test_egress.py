@@ -1,4 +1,4 @@
-"""Host allowlist and the free-text URL scan. No network is touched."""
+"""Host allowlist, the free-text URL scan, and the per-hop gate in egress.urlopen. Loopback only."""
 import pytest
 
 from artifactaudit import egress
@@ -57,3 +57,107 @@ def test_the_scheme_limit_is_pinned_not_a_surprise():
                 "nc elsewhere.example 9000 < secret.fasta"):
         ok, bad = egress.scan_text(cmd)
         assert ok is True and bad == []
+
+
+# --- egress.urlopen: every hop, not only the first --------------------------------------------------
+# A tool that checks is_allowed_url(url) and then calls urllib.request.urlopen follows 30x redirects on its
+# own. These tests run two loopback servers: 127.0.0.1 is the only allowlisted host, and `localhost` (the
+# same machine under a name that is not on the list) stands in for the off-list destination.
+import http.server
+import socketserver
+import threading
+import urllib.error
+import urllib.request
+
+
+class _Target(http.server.BaseHTTPRequestHandler):
+    hits: list = []
+
+    def do_GET(self):
+        type(self).hits.append(self.path)
+        body = b"reached"
+        self.send_response(200)
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def log_message(self, *a):
+        pass
+
+
+def _serve(handler):
+    srv = socketserver.TCPServer(("127.0.0.1", 0), handler)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    return srv
+
+
+@pytest.fixture()
+def loopback():
+    _Target.hits = []
+    target = _serve(_Target)
+    tport = target.server_address[1]
+
+    class _Redirect(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):
+            dest = {"/inside": f"http://127.0.0.1:{tport}/ok",
+                    "/outside": f"http://localhost:{tport}/exfil",
+                    "/chain": f"http://127.0.0.1:{self.server.server_address[1]}/outside"}[self.path]
+            self.send_response(302)
+            self.send_header("Location", dest)
+            self.end_headers()
+
+        def log_message(self, *a):
+            pass
+
+    redirect = _serve(_Redirect)
+    egress.ALLOWED_HOSTS = frozenset({"127.0.0.1"})
+    yield f"http://127.0.0.1:{redirect.server_address[1]}"
+    target.shutdown()
+    redirect.shutdown()
+
+
+def test_a_redirect_to_an_unlisted_host_is_refused_and_never_contacted(loopback):
+    assert not egress.is_allowed_url("http://localhost:1/")
+    with pytest.raises(egress.EgressBlocked, match="redirect"):
+        egress.urlopen(loopback + "/outside", timeout=5)
+    assert _Target.hits == []
+
+
+def test_every_hop_is_checked_not_only_the_first(loopback):
+    # allowed -> allowed -> unlisted: the second redirect is the one that must be refused
+    with pytest.raises(egress.EgressBlocked):
+        egress.urlopen(urllib.request.Request(loopback + "/chain"), timeout=5)
+    assert _Target.hits == []
+
+
+def test_a_redirect_within_the_allowlist_is_followed(loopback):
+    with egress.urlopen(loopback + "/inside", timeout=5) as r:
+        assert r.read() == b"reached"
+    assert _Target.hits == ["/ok"]
+
+
+def test_a_bare_urlopen_would_have_followed_it(loopback):
+    # The control: the same request without the gate reaches the unlisted host. If this ever fails, the
+    # tests above prove nothing about the gate.
+    with urllib.request.urlopen(loopback + "/outside", timeout=5) as r:
+        assert r.read() == b"reached"
+    assert _Target.hits == ["/exfil"]
+
+
+def test_an_unlisted_first_hop_is_refused_before_any_socket(monkeypatch):
+    monkeypatch.setattr("urllib.request.OpenerDirector.open",
+                        lambda *a, **k: pytest.fail("a request reached the network layer"))
+    with pytest.raises(egress.EgressBlocked, match="not allowlisted"):
+        egress.urlopen("https://paste.example.com/upload", timeout=1)
+
+
+def test_a_refusal_is_a_urlerror_so_existing_handlers_report_it():
+    assert issubclass(egress.EgressBlocked, urllib.error.URLError)
+
+
+def test_assert_airgap_applies_to_urlopen_too(monkeypatch):
+    monkeypatch.setattr("urllib.request.OpenerDirector.open",
+                        lambda *a, **k: pytest.fail("a request reached the network layer"))
+    egress.assert_airgap()
+    with pytest.raises(egress.EgressBlocked):
+        egress.urlopen("https://api.crossref.org/works/10.5555/x", timeout=1)

@@ -33,6 +33,7 @@ import argparse
 import datetime as dt
 import fcntl
 import html
+import ipaddress
 import json
 import os
 import re
@@ -383,6 +384,56 @@ def harvest(db, dois, known, at: dt.datetime, force=False, only=None) -> None:
 # --- relevance model (optional, any OpenAI-compatible chat endpoint) -------------------------------------------
 LOCAL_URL = os.environ.get("LITTRACK_MODEL_URL", "")            # e.g. http://localhost:11434/v1/chat/completions
 LOCAL_MODEL = os.environ.get("LITTRACK_MODEL", "")
+# Hosts other than loopback that may receive titles and abstracts, comma-separated exact names (e.g. a GPU box
+# on your LAN). Empty = loopback only.
+EXTRA_HOSTS = os.environ.get("LITTRACK_MODEL_HOSTS", "")
+
+
+class ModelEndpointRefused(RuntimeError):
+    """The model URL points somewhere not allowed. Deliberately not an OSError / ValueError, so ask() and
+    gate_models() cannot swallow it as "no answer" / "not reachable"."""
+
+
+def model_endpoint_problem(url: str, extra: str | None = None) -> str | None:
+    """None if `url` may receive paper titles and abstracts, else the reason.
+
+    The model call does not go through egress.urlopen (its host is yours, not a metadata service), so it has
+    its own gate: http(s) only, host loopback or named in $LITTRACK_MODEL_HOSTS."""
+    try:
+        u = urllib.parse.urlparse(url.strip())
+        host = (u.hostname or "").lower()
+    except ValueError:
+        return f"unparseable model URL {url!r}"
+    if u.scheme not in ("http", "https"):
+        return f"model URL scheme {u.scheme!r} is not http(s)"
+    if not host:
+        return f"model URL {url!r} has no host"
+    if host == "localhost":
+        return None
+    try:
+        if ipaddress.ip_address(host).is_loopback:
+            return None
+    except ValueError:
+        pass
+    allowed = {h.strip().lower() for h in (EXTRA_HOSTS if extra is None else extra).split(",") if h.strip()}
+    if host in allowed:
+        return None
+    return (f"model host {host!r} is not loopback and not listed in LITTRACK_MODEL_HOSTS; "
+            f"add it there if you mean to send titles and abstracts to it")
+
+
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        raise ModelEndpointRefused(f"model endpoint redirected ({code}) to {newurl!r}; not followed")
+
+
+def model_open(req, timeout: float):
+    """urlopen for the model endpoint only: host checked on every call, redirects refused."""
+    url = req.full_url if isinstance(req, urllib.request.Request) else str(req)
+    bad = model_endpoint_problem(url)
+    if bad:
+        raise ModelEndpointRefused(bad)
+    return urllib.request.build_opener(_NoRedirect).open(req, timeout=timeout)
 
 
 def gate_models() -> list[str] | None:
@@ -390,7 +441,7 @@ def gate_models() -> list[str] | None:
     if not LOCAL_URL:
         return None
     try:
-        with urllib.request.urlopen(LOCAL_URL.rsplit("/chat/completions", 1)[0] + "/models", timeout=4) as r:
+        with model_open(LOCAL_URL.rsplit("/chat/completions", 1)[0] + "/models", timeout=4) as r:
             return [m.get("id") for m in json.load(r).get("data", []) if m.get("id")]
     except (OSError, ValueError):
         return None
@@ -404,7 +455,7 @@ def ask(title: str, abstract: str, model: str) -> tuple[str | None, str]:
     req = urllib.request.Request(LOCAL_URL, headers={"Content-Type": "application/json"}, data=json.dumps(
         {"model": model, "stream": False, "temperature": 0.1, "max_tokens": 200, "messages": [{"role": "user", "content": instr}]}).encode())
     try:
-        with urllib.request.urlopen(req, timeout=90) as r:
+        with model_open(req, timeout=90) as r:
             out = (json.load(r).get("choices", [{}])[0].get("message", {}).get("content") or "").strip()
     except (OSError, ValueError) as e:
         return None, f"no answer: {str(e)[:80]}"
@@ -428,6 +479,9 @@ def judge(db, cap: int, at: dt.datetime, models=gate_models, asker=ask) -> str:
     wait = db.execute("select count(*) from papers where verdict='pending'").fetchone()[0]
     if not wait:
         return "nothing waiting"
+    bad = model_endpoint_problem(LOCAL_URL) if LOCAL_URL else None
+    if bad:                                    # checked before any request: no title or abstract leaves
+        return f"refused: {bad}; {wait} waiting"
     names = models()
     if names is None:
         return f"model endpoint not configured or not reachable; {wait} waiting"

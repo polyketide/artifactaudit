@@ -50,11 +50,11 @@ def test_fetches_go_through_the_egress_gate(monkeypatch, tmp_path):
 
 
 def test_no_bare_urlopen_outside_the_declared_local_calls():
-    """Only the loopback Zotero ping and the user-set model endpoint may bypass egress.urlopen."""
+    """Only the loopback Zotero ping may bypass egress.urlopen; littrack's model calls go through model_open."""
     import re
     from pathlib import Path
     import artifactaudit
-    allowed = {("zotero_note.py", "127.0.0.1"), ("littrack.py", "LOCAL_URL"), ("littrack.py", "req, timeout=90")}
+    allowed = {("zotero_note.py", "127.0.0.1")}
     root = Path(artifactaudit.__file__).parent
     for name in ("litbatch.py", "littrack.py", "zotero_map.py", "zotero_missing.py", "zotero_note.py"):
         for line in (root / name).read_text().splitlines():
