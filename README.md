@@ -20,6 +20,10 @@ The integrity and confinement modules make no model calls and no network calls, 
 **no dependencies outside the standard library**, so it runs in CI, on a cluster node, or inside an
 air-gapped sandbox without installing anything.
 
+![artifactaudit deterministic integrity checks and multi-layer host confinement](examples/audit_and_confinement.svg)
+
+*Generated offline by `examples/generate_figure.py` directly from `artifactaudit.xref`, `reconcile`, `induction`, and `egress`.*
+
 ## Contents
 
 - [What is in the package](#what-is-in-the-package)
