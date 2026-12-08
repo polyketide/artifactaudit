@@ -24,6 +24,22 @@ air-gapped sandbox without installing anything.
 
 *Generated offline by `examples/generate_figure.py` directly from `artifactaudit.xref`, `reconcile`, `induction`, and `egress`.*
 
+## Quick Demo (Input → Command → Output)
+
+| Step | Clickable sample file(s) | Format & contents |
+| :--- | :--- | :--- |
+| **Input** | [`examples/demo/draft_main.md`](examples/demo/draft_main.md) · [`examples/demo/draft_si.md`](examples/demo/draft_si.md) | Synthetic manuscript + SI draft containing `[ID]` / `n = [3]` placeholders, missing `Fig. S9`, `K72A` / `D145N` discrepancies, and an outbound upload command |
+| **Runner** | [`examples/demo/run_audit_demo.py`](examples/demo/run_audit_demo.py) · [`examples/demo/run_demo.sh`](examples/demo/run_demo.sh) | Offline stdlib integrity, cross-document reconciliation & egress allowlist check |
+| **Output** | [`examples/demo/audit_report.json`](examples/demo/audit_report.json) · [`examples/demo/citation_map.html`](examples/demo/citation_map.html) · [`citation_graph.json`](examples/demo/citation_graph.json) | Structured JSON audit report + self-contained offline interactive citation graph HTML (`artifactaudit.zotero_map`) |
+
+```bash
+python3 examples/demo/run_audit_demo.py > examples/demo/audit_report.json
+```
+
+![artifactaudit CLI terminal run screenshot](examples/demo/terminal_demo.png)
+
+![artifactaudit.zotero_map interactive offline HTML citation map preview](examples/demo/web_map_preview.png)
+
 ## Contents
 
 - [What is in the package](#what-is-in-the-package)

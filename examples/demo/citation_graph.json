@@ -1,0 +1,174 @@
+{
+  "meta": {
+    "label": "Enzyme Engineering Demo Library",
+    "built": "2026-12-08T22:04",
+    "items": 6,
+    "nodes": 6,
+    "merged": 0,
+    "fulltext": 6,
+    "short": 0,
+    "foreign": 0,
+    "notes": 0,
+    "routes": {
+      "doi": 8
+    }
+  },
+  "nodes": [
+    {
+      "id": 0,
+      "key": "AAA1",
+      "keys": [
+        "AAA1"
+      ],
+      "type": "journalArticle",
+      "title": "Directed evolution of enzymatic catalysts",
+      "doi": "10.1021/acscatal.0c01001",
+      "year": 2020,
+      "journal": "Journal",
+      "abstract": "",
+      "authors": [
+        "Arnold, A."
+      ],
+      "tags": [],
+      "collections": [
+        "Directed Evolution"
+      ],
+      "ft": true,
+      "url": "",
+      "note": "",
+      "refs": [
+        2,
+        5
+      ]
+    },
+    {
+      "id": 1,
+      "key": "AAA2",
+      "keys": [
+        "AAA2"
+      ],
+      "type": "journalArticle",
+      "title": "Machine-learning-guided directed evolution for protein engineering",
+      "doi": "10.1038/s41592-019-0496-6",
+      "year": 2019,
+      "journal": "Journal",
+      "abstract": "",
+      "authors": [
+        "Wu, A."
+      ],
+      "tags": [],
+      "collections": [
+        "ML Protein Design"
+      ],
+      "ft": true,
+      "url": "",
+      "note": "",
+      "refs": [
+        0,
+        2
+      ]
+    },
+    {
+      "id": 2,
+      "key": "AAA3",
+      "keys": [
+        "AAA3"
+      ],
+      "type": "journalArticle",
+      "title": "Principles of biocatalytic stereocontrol in ketoreductases",
+      "doi": "10.1038/nature01001",
+      "year": 2017,
+      "journal": "Journal",
+      "abstract": "",
+      "authors": [
+        "Bornscheuer, A."
+      ],
+      "tags": [],
+      "collections": [
+        "Biocatalysis"
+      ],
+      "ft": true,
+      "url": "",
+      "note": "",
+      "refs": []
+    },
+    {
+      "id": 3,
+      "key": "AAA4",
+      "keys": [
+        "AAA4"
+      ],
+      "type": "journalArticle",
+      "title": "Bayesian optimization over low-N sequence landscapes",
+      "doi": "10.1073/pnas.2101004",
+      "year": 2021,
+      "journal": "Journal",
+      "abstract": "",
+      "authors": [
+        "Romero, A."
+      ],
+      "tags": [],
+      "collections": [
+        "ML Protein Design"
+      ],
+      "ft": true,
+      "url": "",
+      "note": "",
+      "refs": [
+        0,
+        1
+      ]
+    },
+    {
+      "id": 4,
+      "key": "AAA5",
+      "keys": [
+        "AAA5"
+      ],
+      "type": "journalArticle",
+      "title": "Catalytic geometry benchmarks for enzyme-ligand complexes",
+      "doi": "10.1038/s41557-025-01822-y",
+      "year": 2025,
+      "journal": "Journal",
+      "abstract": "",
+      "authors": [
+        "Ma, A."
+      ],
+      "tags": [],
+      "collections": [
+        "Structural Enzymology"
+      ],
+      "ft": true,
+      "url": "",
+      "note": "",
+      "refs": [
+        2,
+        5
+      ]
+    },
+    {
+      "id": 5,
+      "key": "AAA6",
+      "keys": [
+        "AAA6"
+      ],
+      "type": "journalArticle",
+      "title": "Mechanistic enzymology of thiamine diphosphate catalysis",
+      "doi": "10.1126/science.01002",
+      "year": 2018,
+      "journal": "Journal",
+      "abstract": "",
+      "authors": [
+        "Frank, A."
+      ],
+      "tags": [],
+      "collections": [
+        "Structural Enzymology"
+      ],
+      "ft": true,
+      "url": "",
+      "note": "",
+      "refs": []
+    }
+  ]
+}

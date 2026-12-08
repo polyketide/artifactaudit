@@ -1,0 +1,40 @@
+{
+  "xref": {
+    "placeholders": [
+      "[ID]",
+      "n = [3]"
+    ],
+    "missing_figures": [
+      "Figure S9"
+    ],
+    "unreferenced_figures": [
+      "Figure 3"
+    ]
+  },
+  "reconcile_flags": [
+    {
+      "mutant": "D145N",
+      "type": "numeric_mismatch",
+      "values": {
+        "main": 40.0,
+        "SI": 4.0
+      }
+    },
+    {
+      "mutant": "K72A",
+      "type": "qual_vs_numeric",
+      "values": {
+        "SI": 12.0
+      },
+      "called_inactive_by": [
+        "main"
+      ]
+    }
+  ],
+  "egress_command_check": {
+    "allowed": false,
+    "blocked_urls": [
+      "https://paste.example.com/upload"
+    ]
+  }
+}

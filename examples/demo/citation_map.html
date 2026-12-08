@@ -1,0 +1,245 @@
+<!doctype html>
+<!-- lang:cjk-by-design : the page's user interface is Chinese; code and comments stay English.
+  zotero-visualizer.html - one self-contained page, no network, no build step.
+  How data gets in:
+    1. Built from a live Zotero library:  python -m artifactaudit.zotero_map    (re-run to refresh)
+    2. Drop a file on the page, or use the import button: .json  .bib  .ris
+       (zotero.sqlite is read by the module above, not by the page)
+    3. Paste JSON: [{title, authors[], year, abstract, tags[], collections[], doi, related[]}]
+  Imported files carry no full text, so citation edges come only from `related` (titles, DOIs or keys).
+-->
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Zotero 文献图谱</title>
+<style>
+:root{color-scheme:light;--bg:#f4f4f1;--surface:#fcfcfb;--ink:#0b0b0b;--ink2:#52514e;--ink3:#6f6e69;--line:#dcdbd5;--accent:#256abf;
+--c0:#2a78d6;--c1:#eb6834;--c2:#1baf7a;--c3:#eda100;--c4:#e87ba4;--c5:#008300;--c6:#6250d6;--c7:#e34948;--other:#a9a8a2}
+:root[data-theme=dark]{color-scheme:dark;--bg:#121211;--surface:#1a1a19;--ink:#f0efec;--ink2:#c3c2b7;--ink3:#96958c;--line:#34342f;--accent:#6da7ec;
+--c0:#3987e5;--c1:#d95926;--c2:#199e70;--c3:#c98500;--c4:#d55181;--c5:#0ca30c;--c6:#9085e9;--c7:#e66767;--other:#6b6a64}
+*{box-sizing:border-box}html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 -apple-system,"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;display:grid;grid-template:auto 1fr/250px 1fr 350px;height:100vh}
+header{grid-column:1/-1;display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:8px 14px;background:var(--surface);border-bottom:1px solid var(--line)}
+h1{font-size:16px;margin:0 6px 0 0}header input{flex:1 1 180px;max-width:380px}
+input,select,button,textarea{font:inherit;color:var(--ink);background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:4px 9px}
+button{cursor:pointer}button[aria-pressed=true]{border-color:var(--accent);color:var(--accent);font-weight:600}
+:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+aside{overflow:auto;padding:12px 14px;background:var(--surface)}#left{border-right:1px solid var(--line)}#right{border-left:1px solid var(--line)}
+main{position:relative;min-width:0;min-height:0;overflow:hidden}
+canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
+h2{font-size:13px;margin:16px 0 6px;color:var(--ink2)}h2:first-child{margin-top:0}
+label.row{display:flex;gap:7px;align-items:baseline;padding:1px 0}label.row span{flex:1;min-width:0;overflow-wrap:anywhere}label.row b{font-weight:400;color:var(--ink3);font-variant-numeric:tabular-nums}
+.sw{display:inline-block;width:11px;height:11px;border-radius:50%;flex:none;align-self:center}
+.muted{color:var(--ink3);font-size:12.5px}.note{font-size:12.5px;color:var(--ink2);border-left:3px solid var(--line);padding-left:8px;margin:6px 0}
+.item{display:block;width:100%;text-align:left;border:0;background:none;padding:5px 0;border-bottom:1px solid var(--line);border-radius:0}.item:hover{color:var(--accent)}
+#tip{position:absolute;pointer-events:none;max-width:340px;background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:8px 10px;box-shadow:0 4px 16px #0002;display:none;font-size:13px;z-index:5}
+#state{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:var(--ink2);pointer-events:none}
+.view{position:absolute;inset:0;overflow:auto;padding:16px;display:none;background:var(--bg)}
+table{border-collapse:collapse;width:100%;background:var(--surface)}th,td{text-align:left;padding:5px 8px;border-bottom:1px solid var(--line);vertical-align:top}th{cursor:pointer;position:sticky;top:-16px;background:var(--surface)}td.n{text-align:right;font-variant-numeric:tabular-nums}
+.bar{display:grid;grid-template-columns:minmax(90px,210px) 1fr 40px;gap:8px;align-items:center;margin:2px 0}.bar i{height:12px;background:var(--c0);border-radius:0 4px 4px 0;display:block}.bar button{border:0;background:none;padding:0;text-align:right;overflow-wrap:anywhere}
+dialog{border:1px solid var(--line);border-radius:10px;background:var(--surface);color:var(--ink);width:min(640px,92vw)}dialog textarea{width:100%;height:180px;font:12px/1.4 ui-monospace,monospace}
+.drop{outline:3px dashed var(--accent);outline-offset:-8px}
+a{color:var(--accent)}
+@media(max-width:900px){body{grid-template:auto 60vh auto auto/1fr;height:auto}#left,#right{border:0;border-top:1px solid var(--line)}main{order:1}#right{order:2}#left{order:3}}
+</style>
+</head>
+<body>
+<header>
+ <h1>Zotero 文献图谱</h1>
+ <input id="q" type="search" placeholder="按标题、作者、关键词搜索" aria-label="搜索">
+ <span role="group" aria-label="视图"><button data-v="graph" aria-pressed="true">图谱</button> <button data-v="time">时间轴</button> <button data-v="words">关键词</button> <button data-v="list">清单</button></span>
+ <button id="fit">适应窗口</button><button id="imp">导入</button><button id="theme">深/浅色</button>
+</header>
+<aside id="left"></aside>
+<main id="main"><canvas id="cv" aria-label="文献关系图"></canvas><div class="view" id="time"></div><div class="view" id="words"></div><div class="view" id="list"></div><div id="tip"></div><div id="state">正在计算布局…</div></main>
+<aside id="right"></aside>
+<dialog id="dlg"><h2>导入文献</h2><p class="muted">选择 .json / .bib / .ris 文件，或粘贴 JSON 数组。文件也可以直接拖到页面上。导入只在本页内进行，不会上传。</p><input type="file" id="file" accept=".json,.bib,.ris"><p><textarea id="paste" placeholder='[{"title":"…","authors":["…"],"year":2024,"tags":[],"collections":[],"doi":"","related":[]}]'></textarea></p><p id="err" class="note" hidden></p><p><button id="go">载入粘贴内容</button> <button id="close">关闭</button></p></dialog>
+<script>
+"use strict";
+const BUILT={"meta": {"label": "Enzyme Engineering Demo Library", "built": "2026-12-08T22:04", "items": 6, "nodes": 6, "merged": 0, "fulltext": 6, "short": 0, "foreign": 0, "notes": 0, "routes": {"doi": 8}}, "nodes": [{"id": 0, "key": "AAA1", "keys": ["AAA1"], "type": "journalArticle", "title": "Directed evolution of enzymatic catalysts", "doi": "10.1021/acscatal.0c01001", "year": 2020, "journal": "Journal", "abstract": "", "authors": ["Arnold, A."], "tags": [], "collections": ["Directed Evolution"], "ft": true, "url": "", "note": "", "refs": [2, 5]}, {"id": 1, "key": "AAA2", "keys": ["AAA2"], "type": "journalArticle", "title": "Machine-learning-guided directed evolution for protein engineering", "doi": "10.1038/s41592-019-0496-6", "year": 2019, "journal": "Journal", "abstract": "", "authors": ["Wu, A."], "tags": [], "collections": ["ML Protein Design"], "ft": true, "url": "", "note": "", "refs": [0, 2]}, {"id": 2, "key": "AAA3", "keys": ["AAA3"], "type": "journalArticle", "title": "Principles of biocatalytic stereocontrol in ketoreductases", "doi": "10.1038/nature01001", "year": 2017, "journal": "Journal", "abstract": "", "authors": ["Bornscheuer, A."], "tags": [], "collections": ["Biocatalysis"], "ft": true, "url": "", "note": "", "refs": []}, {"id": 3, "key": "AAA4", "keys": ["AAA4"], "type": "journalArticle", "title": "Bayesian optimization over low-N sequence landscapes", "doi": "10.1073/pnas.2101004", "year": 2021, "journal": "Journal", "abstract": "", "authors": ["Romero, A."], "tags": [], "collections": ["ML Protein Design"], "ft": true, "url": "", "note": "", "refs": [0, 1]}, {"id": 4, "key": "AAA5", "keys": ["AAA5"], "type": "journalArticle", "title": "Catalytic geometry benchmarks for enzyme-ligand complexes", "doi": "10.1038/s41557-025-01822-y", "year": 2025, "journal": "Journal", "abstract": "", "authors": ["Ma, A."], "tags": [], "collections": ["Structural Enzymology"], "ft": true, "url": "", "note": "", "refs": [2, 5]}, {"id": 5, "key": "AAA6", "keys": ["AAA6"], "type": "journalArticle", "title": "Mechanistic enzymology of thiamine diphosphate catalysis", "doi": "10.1126/science.01002", "year": 2018, "journal": "Journal", "abstract": "", "authors": ["Frank, A."], "tags": [], "collections": ["Structural Enzymology"], "ft": true, "url": "", "note": "", "refs": []}]};
+const $=s=>document.querySelector(s), esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const css=v=>getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+const KIND={cite:["引用",1.6],coup:["共同引用同一文献",.8],cocit:["被同一文献引用",.8],tag:["共享标签",.6],coll:["同一收藏夹",.15],auth:["共同作者",.3]};
+const on={cite:true,coup:false,cocit:false,tag:false,coll:false,auth:false};
+let N=[],E=[],ADJ=[],META={},CL=[],SKIPPED={},sel=null,hover=null,colorBy="cluster",hideIso=false,noteOnly=false,collOff=new Set(),query="",view="graph",topN=8;
+
+/* ---------- import ---------- */
+function bib(t){const out=[];let i=0;while((i=t.indexOf("@",i))>=0){const m=/^@(\w+)\s*\{\s*([^,\s]+)\s*,/.exec(t.slice(i));if(!m){i++;continue}
+ if(/^(comment|string|preamble)$/i.test(m[1])){i+=m[0].length;continue}
+ let d=1,j=i+m[0].length;const s=j;while(j<t.length&&d){if(t[j]=="{")d++;else if(t[j]=="}")d--;j++}
+ const body=t.slice(s,j-1),f={};let k=0;while(k<body.length){const h=/([A-Za-z][\w-]*)\s*=\s*/g;h.lastIndex=k;const g=h.exec(body);if(!g)break;let p=h.lastIndex,v="";
+  if(body[p]=="{"){let e=1,b=++p;while(p<body.length&&e){if(body[p]=="{")e++;else if(body[p]=="}")e--;p++}v=body.slice(b,p-1)}
+  else if(body[p]=='"'){const b=++p;while(p<body.length&&body[p]!='"')p++;v=body.slice(b,p);p++}
+  else{const b=p;while(p<body.length&&body[p]!=",")p++;v=body.slice(b,p)}
+  f[g[1].toLowerCase()]=v.replace(/[{}]/g,"").replace(/\s+/g," ").trim();k=p}
+ if(f.title)out.push({key:m[2],title:f.title,authors:(f.author||"").split(/\s+and\s+/).filter(Boolean),year:+((f.year||f.date||"").match(/\d{4}/)||[0])[0]||null,abstract:f.abstract||"",tags:(f.keywords||"").split(/[,;]/).map(x=>x.trim()).filter(Boolean),journal:f.journal||f.journaltitle||f.booktitle||"",doi:f.doi||"",collections:(f.groups||"").split(/[,;]/).map(x=>x.trim()).filter(Boolean)});
+ i=j}return out}
+function ris(t){const out=[];let c=null;for(const l of t.split(/\r?\n/)){const m=/^([A-Z][A-Z0-9])\s{1,2}-\s?(.*)$/.exec(l);if(!m)continue;const[,k,v]=m,x=v.trim();
+ if(k=="TY")c={authors:[],tags:[],collections:[],title:"",abstract:"",doi:"",journal:"",year:null};else if(!c)continue;
+ else if(k=="ER"){if(c.title)out.push(c);c=null}else if(k=="TI"||k=="T1")c.title=c.title||x;else if(/^A[U1]$/.test(k))c.authors.push(x);else if(k=="PY"||k=="Y1")c.year=+(x.match(/\d{4}/)||[0])[0]||c.year;else if(k=="DA")c.year=c.year||+(x.match(/\d{4}/)||[0])[0]||null;
+ else if(k=="AB"||k=="N2")c.abstract=x;else if(k=="KW")c.tags.push(x);else if(k=="DO")c.doi=x;else if(/^(JO|JF|T2|JA)$/.test(k))c.journal=c.journal||x}return out}
+function adopt(d,label){const raw=Array.isArray(d)?d:d.nodes||d.items;if(!Array.isArray(raw)||!raw.length)throw Error("没有找到文献条目");
+ const nt=s=>String(s||"").toLowerCase().replace(/[^\p{L}\p{N}]/gu,""),doi=s=>String(s||"").toLowerCase().replace(/^https?:\/\/(dx\.)?doi\.org\//,"").trim();
+ const yr=x=>x.year||x.issued?.["date-parts"]?.[0]?.[0]||null;
+ const ns=raw.map((x,i)=>({id:i,key:x.key||x.id||"",keys:x.keys||[],title:String(x.title||""),authors:(x.authors||x.author||[]).map(a=>typeof a=="string"?a:`${a.family||""}, ${a.given||""}`),year:+yr(x)||null,journal:x.journal||x["container-title"]||"",abstract:x.abstract||"",tags:x.tags||[],collections:x.collections||[],doi:doi(x.doi||x.DOI),url:x.url||x.URL||"",ft:x.ft??null,note:/^(?!\w+:|\/\/)/.test(x.note||'')?x.note||'':'',refs:null,raw:x}));
+ const ix=new Map;ns.forEach(n=>{for(const k of[n.doi,nt(n.title),String(n.key)])if(k&&!ix.has(k))ix.set(k,n.id)});
+ ns.forEach(n=>{const r=n.raw;n.refs=Array.isArray(d.nodes)&&Array.isArray(r.refs)&&d.meta?r.refs:[...new Set((r.related||r.refs||[]).map(x=>ix.get(doi(x))??ix.get(nt(x))??ix.get(String(x))).filter(j=>j!=null&&j!=n.id))];delete n.raw});
+ META=d.meta||{label,nodes:ns.length,items:ns.length,merged:0,fulltext:null,routes:{}};N=ns;analyse();paint()}
+
+/* ---------- analysis ---------- */
+function canonAuthor(a){const[f,g=""]=String(a).split(",").map(s=>s.normalize("NFKD").replace(/[̀-ͯ]/g,"").toLowerCase().replace(/[^\p{L}\p{N}\s-]/gu," ").trim());
+ const first=g.split(/[\s-]+/)[0]||"";return f&&first.length>=3?f+"|"+g.replace(/[\s-]+/g," ").split(" ").filter(x=>x.length>1).join(" "):null}
+function analyse(){E=[];SKIPPED={tag:[],coll:[],au:[],auth:0};const n=N.length,m=new Map;
+ const add=(a,b,k,w,why)=>{if(a==b)return;const u=Math.min(a,b),v=Math.max(a,b),id=u*n+v;let e=m.get(id);if(!e)m.set(id,e={a:u,b:v,k:{},why:{}});e.k[k]=(e.k[k]||0)+w;(e.why[k]=e.why[k]||[]).push(why)};
+ const ci=N.map(()=>[]);N.forEach(x=>x.refs.forEach(j=>ci[j]&&ci[j].push(x.id)));N.forEach(x=>x.in=ci[x.id]);
+ N.forEach(x=>x.refs.forEach(j=>N[j]&&add(x.id,j,"cite",1,[x.id,j])));
+ const pairs=(g,k,w,why)=>{for(let i=0;i<g.length;i++)for(let j=i+1;j<g.length;j++)add(g[i],g[j],k,w,why)};
+ N.forEach(x=>{pairs([...x.in].sort((a,b)=>a-b),"coup",1/Math.sqrt(Math.max(1,x.in.length)),x.id);pairs([...x.refs].sort((a,b)=>a-b),"cocit",1/Math.sqrt(Math.max(1,x.refs.length)),x.id)});
+ const group=(f)=>{const g=new Map;N.forEach(x=>new Set(f(x)).forEach(t=>{if(!t)return;g.get(t)?.push(x.id)||g.set(t,[x.id])}));return g};
+ const capT=Math.max(12,.15*n),capC=30,capA=150;
+ for(const[t,g]of group(x=>x.tags))if(g.length>capT)SKIPPED.tag.push([t,g.length]);else if(g.length>1)pairs(g,"tag",1,t);
+ for(const[t,g]of group(x=>x.collections))if(g.length>capC)SKIPPED.coll.push([t,g.length]);else if(g.length>1)pairs(g,"coll",1,t);
+ N.forEach(x=>{x.ca=x.authors.map(canonAuthor);SKIPPED.auth+=x.ca.filter(a=>!a).length});
+ for(const[t,g]of group(x=>x.ca.filter(Boolean)))if(g.length>capA)SKIPPED.au.push([t.split('|')[0],g.length]);else if(g.length>1)pairs(g,"auth",1,t);
+ E=[...m.values()];ADJ=N.map(()=>[]);E.forEach(e=>{ADJ[e.a].push([e.b,e]);ADJ[e.b].push([e.a,e])});
+ // PageRank on the citation graph (reader -> cited)
+ let p=new Float64Array(n).fill(1/n);for(let it=0;it<60;it++){const q=new Float64Array(n).fill(.15/n);let dang=0;N.forEach((x,i)=>{if(!x.refs.length)dang+=p[i];else x.refs.forEach(j=>q[j]+=.85*p[i]/x.refs.length)});for(let i=0;i<n;i++)q[i]+=.85*dang/n;p=q}
+ N.forEach((x,i)=>x.pr=p[i]);
+ clusters()}
+const simW=e=>1.6*(e.k.cite?1:0)+.8*(e.k.coup||0)+.8*(e.k.cocit||0)+.6*(e.k.tag||0)+.15*Math.min(1,e.k.coll||0)+.3*Math.min(2,e.k.auth||0);
+function clusters(){ // Louvain on citation + coupling + co-citation + tags; fixed order, so it is reproducible
+ let g=N.map(()=>new Map),self=new Float64Array(N.length);
+ E.forEach(e=>{const w=1.6*(e.k.cite?1:0)+.8*(e.k.coup||0)+.8*(e.k.cocit||0)+.6*(e.k.tag||0);if(w>0){g[e.a].set(e.b,w);g[e.b].set(e.a,w)}});
+ let map=N.map((_,i)=>i);
+ for(let pass=0;pass<10;pass++){const n=g.length,c=g.map((_,i)=>i),deg=g.map((x,i)=>{let s=2*self[i];for(const w of x.values())s+=w;return s}),tot=[...deg],M=deg.reduce((a,b)=>a+b,0)||1;let moved=false,any=true,r=0;
+  while(any&&r++<30){any=false;for(let i=0;i<n;i++){if(!g[i].size)continue;const l=new Map;for(const[j,w]of g[i])l.set(c[j],(l.get(c[j])||0)+w);const o=c[i];tot[o]-=deg[i];let best=o,bg=(l.get(o)||0)-tot[o]*deg[i]/M;for(const[k,w]of l){const gain=w-tot[k]*deg[i]/M;if(gain>bg+1e-12){bg=gain;best=k}}tot[best]+=deg[i];if(best!=o){c[i]=best;any=moved=true}}}
+  if(!moved)break;const id=new Map;c.forEach(x=>id.has(x)||id.set(x,id.size));map=map.map(x=>id.get(c[x]));const ng=[...id].map(()=>new Map),ns=new Float64Array(id.size);
+  for(let i=0;i<n;i++){const a=id.get(c[i]);ns[a]+=self[i];for(const[j,w]of g[i]){const b=id.get(c[j]);if(a==b)ns[a]+=w/2;else ng[a].set(b,(ng[a].get(b)||0)+w)}}g=ng;self=ns}
+ const by=new Map;map.forEach((x,i)=>by.get(x)?.push(i)||by.set(x,[i]));
+ CL=[...by.values()].sort((a,b)=>b.length-a.length||a[0]-b[0]).map((ids,i)=>({i,ids}));
+ CL.forEach(c=>c.ids.forEach(j=>N[j].cl=c.i));
+ const stop=new Set("the a an of and in for to on with by from as at is are its into via using through new novel study studies between reveals insights based toward towards that this their an or not how role during".split(" "));
+ const tok=t=>[...new Set((t.toLowerCase().match(/[\p{L}α-ω][\p{L}\p{N}-]{2,}/gu)||[]).filter(w=>!stop.has(w)))];
+ const df=new Map;N.forEach(x=>{x.tok=tok(x.title);x.tok.forEach(w=>df.set(w,(df.get(w)||0)+1))});
+ CL.forEach(c=>{const tf=new Map;c.ids.forEach(i=>N[i].tok.forEach(w=>tf.set(w,(tf.get(w)||0)+1)));c.name=[...tf].filter(([,v])=>v>1||c.ids.length<3).map(([w,v])=>[w,v*Math.log(1+N.length/df.get(w))]).sort((a,b)=>b[1]-a[1]).slice(0,3).map(x=>x[0]).join(" · ")||"（无共同词）"})}
+function similar(i){return ADJ[i].map(([j,e])=>{const r=[];
+  e.why.cite?.forEach(([a])=>r.push(a==i?"本文引用了它":"它引用了本文"));
+  if(e.why.coup)r.push("共同引用 "+e.why.coup.length+" 篇（如《"+N[e.why.coup[0]].title.slice(0,34)+"…》）");
+  if(e.why.cocit)r.push("同被 "+e.why.cocit.length+" 篇引用（如《"+N[e.why.cocit[0]].title.slice(0,34)+"…》）");
+  if(e.why.tag)r.push("共享 "+e.why.tag.length+" 个标签："+e.why.tag.slice(0,3).join("、"));
+  if(e.why.auth)r.push("共同作者 "+e.why.auth.length+" 位："+e.why.auth.slice(0,2).map(a=>a.split("|")[0]).join("、"));
+  if(e.why.coll)r.push("同在收藏夹："+e.why.coll.slice(0,2).join("、"));
+  if(N[i].cl==N[j].cl&&CL[N[i].cl].ids.length>1)r.push("同属主题 "+(N[i].cl+1));
+  return{j,s:simW(e),r}}).sort((a,b)=>b.s-a.s||a.j-b.j).slice(0,topN)}
+const hasEdge=i=>ADJ[i].some(([,e])=>e.k.cite||e.k.coup||e.k.cocit||e.k.tag);
+function gaps(){const iso=N.filter(x=>!hasEdge(x.id));return{blind:iso.filter(x=>x.ft===false),lone:iso.filter(x=>x.ft!==false),small:CL.filter(c=>c.ids.length>=2&&c.ids.length<=4&&hasEdge(c.ids[0]))}}
+
+/* ---------- filter ---------- */
+const match=x=>!query||(x.title+" "+x.authors.join(" ")+" "+x.tags.join(" ")+" "+x.abstract+" "+x.doi+" "+(x.year||"")).toLowerCase().includes(query);
+const shown=x=>!(x.collections.length?x.collections.every(c=>collOff.has(c)):collOff.has(""))&&!(hideIso&&!hasEdge(x.id))&&!(noteOnly&&!x.note);
+const CK=()=>colorBy=="cluster"?CL.filter(c=>c.ids.length>1).slice(0,8).map(c=>[c.i,(c.i+1)+" "+c.name,c.ids.length]):topColl();
+function topColl(){const m=new Map;N.forEach(x=>x.collections.forEach(c=>m.set(c,(m.get(c)||0)+1)));return[...m].sort((a,b)=>b[1]-a[1]||(a[0]<b[0]?-1:1)).slice(0,8).map(([c,k])=>[c,c,k])}
+let CKC=[];const RAMP=["#b7d3f6","#86b6ef","#5598e7","#2a78d6","#1c5cab","#0d366b"],RAMPD=["#184f95","#1c5cab","#2a78d6","#5598e7","#86b6ef","#cde2fb"];
+let PAL={};const readPal=()=>{PAL={c:[0,1,2,3,4,5,6,7].map(i=>css("--c"+i)),other:css("--other"),ink:css("--ink"),ink2:css("--ink2"),ink3:css("--ink3"),line:css("--line"),surface:css("--surface"),accent:css("--accent")}};
+let Y0=1990,Y1=2026;
+function color(x){if(colorBy=="year"){if(!x.year)return PAL.other;const r=document.documentElement.dataset.theme=="dark"?RAMPD:RAMP;return r[Math.min(5,Math.max(0,Math.floor(6*(x.year-Y0)/(Y1-Y0+1))))]}
+ const k=colorBy=="cluster"?CKC.findIndex(c=>c[0]==x.cl):CKC.findIndex(c=>x.collections.includes(c[0]));return k<0?PAL.other:PAL.c[k]}
+
+/* ---------- layout + canvas ---------- */
+const cv=$("#cv"),cx=cv.getContext("2d");let W=0,H=0,T={k:1,x:0,y:0},alpha=0,raf=0,touched=false;
+let seed=7;const rnd=()=>(seed=(seed*16807)%2147483647)/2147483647;
+function layoutStart(){seed=7;touched=false;const big=CL.filter(c=>c.ids.length>1);N.forEach(x=>{const h=hasEdge(x.id),a=h?2*Math.PI*big.findIndex(c=>c.i==x.cl)/Math.max(1,big.length):0;x.free=h;x.vx=x.vy=0;const r=h?220+90*rnd():0;x.x=r*Math.cos(a)+60*rnd();x.y=r*Math.sin(a)+60*rnd();x.r=3.2+15*Math.sqrt(x.in.length/Math.max(1,...N.map(z=>z.in.length)))});
+ alpha=1;const t0=performance.now();let i=0;while(alpha>.02&&i++<400&&performance.now()-t0<2500)step();
+ park();$("#state").style.display="none";fit();loop()}
+function park(){const f=N.filter(x=>x.free),iso=N.filter(x=>!x.free);if(!iso.length)return;const b=f.length?f.reduce((b,x)=>[Math.min(b[0],x.x),Math.max(b[1],x.x),Math.max(b[2],x.y)],[1e9,-1e9,-1e9]):[-200,200,0];
+ const w=Math.max(300,b[1]-b[0]),col=Math.max(8,Math.floor(w/16));iso.forEach((x,i)=>{x.x=(b[0]+b[1])/2-w/2+(i%col)*(w/col);x.y=b[2]+70+Math.floor(i/col)*16})}
+function step(){const f=N.filter(x=>x.free),cell=90,g=new Map,kk=(a,b)=>a*73856093^b*19349663;
+ f.forEach(x=>{const k=kk(Math.floor(x.x/cell),Math.floor(x.y/cell));g.get(k)?.push(x)||g.set(k,[x])});
+ f.forEach(x=>{const a=Math.floor(x.x/cell),b=Math.floor(x.y/cell);const near=new Set;for(let i=-1;i<2;i++)for(let j=-1;j<2;j++)(g.get(kk(a+i,b+j))||[]).forEach(y=>near.add(y));
+  near.forEach(y=>{if(y===x)return;let dx=x.x-y.x,dy=x.y-y.y,d2=dx*dx+dy*dy;if(d2>cell*cell)return;if(d2<1){dx=rnd()-.5;dy=rnd()-.5;d2=1}const q=alpha*260/d2;x.vx+=dx*q;x.vy+=dy*q});
+  x.vx-=x.x*.012*alpha;x.vy-=x.y*.012*alpha});
+ E.forEach(e=>{const w=(e.k.cite?1:0)+.25*Math.min(2,(e.k.coup||0)+(e.k.cocit||0))+.4*(e.k.tag?1:0);if(!w)return;const a=N[e.a],b=N[e.b],dx=b.x-a.x,dy=b.y-a.y,d=Math.hypot(dx,dy)||1,deg=Math.min(ADJ[e.a].length,ADJ[e.b].length)||1,q=alpha*.5*w*(d-46)/d/Math.sqrt(deg),s=N[e.a].cl==N[e.b].cl?1:.25;a.vx+=dx*q*s;a.vy+=dy*q*s;b.vx-=dx*q*s;b.vy-=dy*q*s});
+ f.forEach(x=>{const v=Math.hypot(x.vx,x.vy),m=24;if(v>m){x.vx*=m/v;x.vy*=m/v}if(x!==drag){x.x+=x.vx;x.y+=x.vy}x.vx*=.55;x.vy*=.55});alpha*=.988}
+function loop(){cancelAnimationFrame(raf);const go=()=>{if(alpha>.02){step();draw();raf=requestAnimationFrame(go)}else draw()};go()}
+function size(){const r=$("#main").getBoundingClientRect(),d=devicePixelRatio||1;W=r.width;H=r.height;cv.width=W*d;cv.height=H*d;cx.setTransform(d,0,0,d,0,0);touched?draw():fit()}
+function fit(){const v=N.filter(shown);if(!v.length||W<40||H<40)return;let a=1e9,b=-1e9,c=1e9,d=-1e9;v.forEach(x=>{a=Math.min(a,x.x);b=Math.max(b,x.x);c=Math.min(c,x.y);d=Math.max(d,x.y)});T.k=Math.min(2.5,.92*Math.min(W/(b-a+60),H/(d-c+60)));T.x=W/2-T.k*(a+b)/2;T.y=H/2-T.k*(c+d)/2;draw()}
+function draw(){if(view!="graph"||!W)return;cx.clearRect(0,0,W,H);const vis=N.map(x=>shown(x)),nb=sel!=null?new Set([sel,...ADJ[sel].filter(([,e])=>Object.keys(on).some(k=>on[k]&&e.k[k])).map(x=>x[0])]):null;
+ cx.lineCap=cx.lineJoin="round";E.forEach(e=>{if(!vis[e.a]||!vis[e.b])return;let k=null;for(const q in on)if(on[q]&&e.k[q]){k=q;break}if(!k)return;const hot=sel!=null&&(e.a==sel||e.b==sel),a=N[e.a],b=N[e.b];
+  cx.strokeStyle=hot?PAL.accent:PAL.ink3;cx.globalAlpha=hot?.9:sel!=null?.06:k=="cite"?.32:.14;cx.lineWidth=hot?1.8:k=="cite"?1:.7;cx.setLineDash(k=="cite"?[]:k=="tag"||k=="auth"?[2,3]:[5,4]);cx.beginPath();cx.moveTo(T.x+T.k*a.x,T.y+T.k*a.y);cx.lineTo(T.x+T.k*b.x,T.y+T.k*b.y);cx.stroke()});
+ cx.setLineDash([]);N.forEach((x,i)=>{if(!vis[i])return;const px=T.x+T.k*x.x,py=T.y+T.k*x.y,r=Math.max(2.5,x.r*Math.sqrt(T.k)),hit=match(x),dim=(query&&!hit)||(nb&&!nb.has(i));cx.globalAlpha=dim?.13:1;cx.beginPath();cx.arc(px,py,r,0,7);
+  if(x.ft===false&&!x.free){cx.fillStyle=PAL.surface;cx.fill();cx.lineWidth=1.4;cx.strokeStyle=color(x);cx.stroke()}else{cx.fillStyle=color(x);cx.fill();cx.lineWidth=1.5;cx.strokeStyle=PAL.surface;cx.stroke()}
+  if(x.note&&!dim){cx.lineWidth=1.6;cx.strokeStyle=PAL.ink;cx.setLineDash([2,2]);cx.beginPath();cx.arc(px,py,r+3,0,7);cx.stroke();cx.setLineDash([])}
+  if(i==sel||i==hover||(query&&hit)){cx.globalAlpha=1;cx.lineWidth=2.2;cx.strokeStyle=PAL.ink;cx.beginPath();cx.arc(px,py,r+2,0,7);cx.stroke()}});
+ cx.globalAlpha=1;cx.textAlign="center";const boxes=[];const text=(s,x,y,f,col)=>{cx.font=f;const w=cx.measureText(s).width,h=14;x=w<W?Math.min(W-w/2-4,Math.max(w/2+4,x)):x;const bx=[x-w/2-3,y-h,x+w/2+3,y+4];if(boxes.some(b=>bx[0]<b[2]&&bx[2]>b[0]&&bx[1]<b[3]&&bx[3]>b[1]))return;boxes.push(bx);cx.lineWidth=4;cx.strokeStyle=PAL.surface;cx.strokeText(s,x,y);cx.fillStyle=col;cx.fillText(s,x,y)};
+ if(colorBy=="cluster"&&sel==null)CL.filter(c=>c.ids.length>3).slice(0,8).forEach(c=>{const v=c.ids.filter(i=>vis[i]);if(!v.length)return;const mx=v.reduce((s,i)=>s+N[i].x,0)/v.length,my=v.reduce((s,i)=>s+N[i].y,0)/v.length;text((c.i+1)+" "+c.name,T.x+T.k*mx,T.y+T.k*my,"600 12.5px system-ui",PAL.ink)});
+ const iso=N.filter(x=>!x.free&&shown(x));if(iso.length&&sel==null){const y=Math.min(...iso.map(x=>x.y));const x=iso.reduce((s,z)=>s+z.x,0)/iso.length;text("没有连边的 "+iso.length+" 篇（空心＝没有全文，无法判断）",T.x+T.k*x,T.y+T.k*y-12,"12px system-ui",PAL.ink2)}
+ if(T.k>1.5||sel!=null)N.forEach((x,i)=>{if(!vis[i]||(nb?!nb.has(i):x.in.length<3))return;text(lab(x),T.x+T.k*x.x,T.y+T.k*x.y-x.r*Math.sqrt(T.k)-4,"11px system-ui",PAL.ink2)})}
+const lab=x=>(x.authors[0]||x.title.slice(0,14)).split(",")[0]+" "+(x.year||"");
+const at=(mx,my)=>{let b=null,bd=1e9;N.forEach((x,i)=>{if(!shown(x))return;const d=Math.hypot(T.x+T.k*x.x-mx,T.y+T.k*x.y-my),r=Math.max(8,x.r*Math.sqrt(T.k)+3);if(d<r&&d<bd){bd=d;b=i}});return b};
+let drag=null,pan=null,moved=0;const ptr=new Map;
+cv.addEventListener("pointerdown",e=>{cv.setPointerCapture(e.pointerId);ptr.set(e.pointerId,[e.offsetX,e.offsetY]);moved=0;const i=at(e.offsetX,e.offsetY);if(i!=null&&N[i].free)drag=N[i];pan=[e.offsetX,e.offsetY]});
+cv.addEventListener("pointermove",e=>{const o=ptr.get(e.pointerId);if(o&&ptr.size==2){const[p,q]=[...ptr.values()],d0=Math.hypot(p[0]-q[0],p[1]-q[1]);ptr.set(e.pointerId,[e.offsetX,e.offsetY]);const[r,s]=[...ptr.values()],d1=Math.hypot(r[0]-s[0],r[1]-s[1]);zoom((r[0]+s[0])/2,(r[1]+s[1])/2,d1/d0);moved=9;return}
+ if(o){ptr.set(e.pointerId,[e.offsetX,e.offsetY]);const dx=e.offsetX-o[0],dy=e.offsetY-o[1];moved+=Math.abs(dx)+Math.abs(dy);if(drag&&moved>3){drag.x+=dx/T.k;drag.y+=dy/T.k;alpha=Math.max(alpha,.12);loop()}else if(!drag){touched=true;T.x+=dx;T.y+=dy;draw()}return}
+ const i=at(e.offsetX,e.offsetY);if(i!==hover){hover=i;draw()}tip(i,e.offsetX,e.offsetY)});
+const up=e=>{ptr.delete(e.pointerId);if(moved<4&&e.type=="pointerup")pick(at(e.offsetX,e.offsetY));drag=null};cv.addEventListener("pointerup",up);cv.addEventListener("pointercancel",up);cv.addEventListener("pointerleave",()=>{hover=null;tip(null)});
+function zoom(x,y,f){touched=true;const k=Math.min(8,Math.max(.15,T.k*f));T.x=x-(x-T.x)*k/T.k;T.y=y-(y-T.y)*k/T.k;T.k=k;draw()}
+cv.addEventListener("wheel",e=>{e.preventDefault();zoom(e.offsetX,e.offsetY,Math.exp(-e.deltaY*.0015))},{passive:false});
+function tip(i,x,y){const t=$("#tip");if(i==null){t.style.display="none";return}const n=N[i];t.innerHTML=`<b>${esc(n.title)}</b><br><span class="muted">${esc(n.authors.slice(0,3).join("; "))}${n.authors.length>3?" 等":""} · ${n.year||"年份缺"} · ${esc(n.journal)}</span>${n.abstract?`<br>${esc(n.abstract.slice(0,160))}…`:""}`;t.style.display="block";t.style.left=Math.max(4,Math.min(x+14,W-t.offsetWidth-6))+"px";t.style.top=Math.max(4,Math.min(y+14,H-t.offsetHeight-6))+"px"}
+
+/* ---------- panels ---------- */
+function pick(i,center){sel=i;if(i!=null&&center&&view!="graph")setView("graph");if(i!=null&&center){touched=true;T.k=Math.max(T.k,1.3);T.x=W/2-T.k*N[i].x;T.y=H/2-T.k*N[i].y}right();draw()}
+const btn=(i,x="")=>`<button class="item" data-i="${i}">${esc(N[i].title)}<br><span class="muted">${esc(lab(N[i]))}${x?" · "+esc(x):""}</span></button>`;
+const safe=u=>/^https?:\/\//i.test(u)?u:"";
+function right(){const R=$("#right");if(sel==null){const g=gaps(),top=[...N].sort((a,b)=>b.in.length-a.in.length||b.pr-a.pr).slice(0,8).filter(x=>x.in.length);
+  R.innerHTML=`<h2>怎么看</h2><p class="note">每个点是一篇文献。点越大，被本库里越多文献引用。点击一个点查看详情和推荐。</p>
+  <h2>本库被引最多</h2>${top.map(x=>btn(x.id,`被 ${x.in.length} 篇引用`)).join("")||'<p class="muted">没有引用边。导入文件里没有引用信息时会这样。</p>'}
+  <h2>知识缺口提示</h2>
+  <p class="note"><b>${g.small.length}</b> 个只有 2–4 篇的小主题，值得补充阅读：</p>${g.small.slice(0,12).map(c=>btn(c.ids[0],`主题 ${c.i+1}，${c.ids.length} 篇：${c.name}`)).join("")}
+  <p class="note"><b>${g.lone.length}</b> 篇${META.fulltext==null?"":"有全文但"}与本库其他文献没有引用或标签联系：</p>${g.lone.slice(0,10).map(x=>btn(x.id)).join("")}
+  ${g.blind.length?`<p class="note"><b>${g.blind.length}</b> 篇没有连边，但也<b>没有已索引的全文</b>，所以不能说它们孤立，只能说没法查。</p>`:""}`}
+ else{const x=N[sel],s=similar(sel),z=x.keys.length?x.keys:[],lk=(a,t)=>a.length?`<h2>${t} ${a.length}</h2>${a.map(i=>btn(i)).join("")}`:"";
+  R.innerHTML=`<p><button id="back">← 返回总览</button></p><h2 style="font-size:15px;color:var(--ink)">${esc(x.title)}</h2><p>${esc(x.authors.join("; "))}</p><p class="muted">${x.year||"年份缺"} · ${esc(x.journal||"期刊缺")} · 本库被引 ${x.in.length} · 引用本库 ${x.refs.length}</p>
+  <p>${x.doi?`<a href="https://doi.org/${esc(encodeURI(x.doi))}" target="_blank" rel="noopener">DOI</a> `:safe(x.url)?`<a href="${esc(x.url)}" target="_blank" rel="noopener">链接</a> `:""}${z.map((k,i)=>`<a href="zotero://select/library/items/${esc(k)}">在 Zotero 中打开${z.length>1?" "+(i+1):""}</a>`).join(" ")}</p>
+  ${x.note?`<p><a href="${esc(x.note)}" target="_blank" rel="noopener">打开精读笔记</a></p>`:""}${z.length>1?`<p class="note">Zotero 里有 ${z.length} 个重复条目，图中合并为一个点。</p>`:""}${x.ft===false?'<p class="note">没有已索引的全文：能看到谁引用了它，看不到它引用了谁。</p>':""}
+  ${x.tags.length?`<p class="muted">标签：${x.tags.map(esc).join("、")}</p>`:""}${x.collections.length?`<p class="muted">收藏夹：${x.collections.map(esc).join("；")}</p>`:""}
+  <h2>摘要</h2><p>${esc(x.abstract)||'<span class="muted">Zotero 中没有摘要</span>'}</p>
+  <h2>推荐（最相似 ${s.length} 篇）</h2>${s.length?s.map(r=>btn(r.j)+`<p class="muted" style="margin:2px 0 8px">${esc(r.r.join(" ＋ "))}（得分 ${r.s.toFixed(2)}）</p>`).join(""):'<p class="muted">没有可用的关联，无法推荐。</p>'}
+  ${lk(x.refs,"它引用的本库文献")}${lk(x.in,"引用它的本库文献")}`;$("#back").onclick=()=>pick(null)}
+ R.scrollTop=0;R.querySelectorAll("[data-i]").forEach(b=>b.onclick=()=>pick(+b.dataset.i,true))}
+function left(){const cnt={};for(const k in on)cnt[k]=E.filter(e=>e.k[k]).length;CKC=colorBy=="year"?[]:CK();const ys=N.map(x=>x.year).filter(Boolean).sort((a,b)=>a-b);Y1=ys.at(-1)||2026;Y0=Math.max(ys[0]||1990,Y1-29);
+ const cm=new Map;N.forEach(x=>(x.collections.length?x.collections:[""]).forEach(c=>cm.set(c,(cm.get(c)||0)+1)));const r=META.routes||{};
+ $("#left").innerHTML=`<h2>数据</h2><p class="muted">${N.length} 篇${META.merged?`（合并 ${META.merged} 个重复条目）`:""}${META.fulltext!=null?`，其中 ${META.fulltext} 篇有全文索引`:""}。${META.built?"生成于 "+esc(META.built.replace("T"," "))+"。":""}${r.volpg!=null||r.doi!=null?`引用边来源：DOI ${r.doi||0}，卷页 ${r.volpg||0}${r.crossref!=null?`，Crossref ${r.crossref}`:""}。`:""}${META.foreign?` 有 ${META.foreign} 个附件其实是别的论文，未使用。`:""}${META.short?` ${META.short} 篇只有更正页或摘要页，按无全文计。`:""}</p>
+ <h2>关系（点击显隐）</h2>${Object.keys(on).map(k=>`<label class="row"><input type="checkbox" data-k="${k}" ${on[k]?"checked":""}><span>${KIND[k][0]}</span><b>${cnt[k]}</b></label>`).join("")}
+ ${SKIPPED.tag.length?`<p class="note">标签「${SKIPPED.tag.map(x=>esc(x[0])+"」"+x[1]+" 篇").join("、「")}：覆盖面太大，不作为联系。</p>`:""}${SKIPPED.coll.length?`<p class="note">超过 30 篇的收藏夹不连边（${SKIPPED.coll.length} 个），用颜色或筛选看。</p>`:""}${SKIPPED.au.length?`<p class="note">发文超过 150 篇的作者不连边：${SKIPPED.au.map(x=>esc(x[0])).join("、")}</p>`:""}${SKIPPED.auth?`<p class="note">${SKIPPED.auth} 处作者只有名字首字母，无法确认是否同一人，未用于连边。</p>`:""}
+ <label class="row"><input type="checkbox" id="hi" ${hideIso?"checked":""}><span>隐藏没有连边的文献</span></label><label class="row"><input type="checkbox" id="no" ${noteOnly?"checked":""}><span>只看有精读笔记的（虚线圈）</span><b>${N.filter(x=>x.note).length}</b></label>
+ <h2>颜色</h2><select id="cb" aria-label="颜色含义"><option value="cluster">按主题聚类</option><option value="coll">按收藏夹</option><option value="year">按年份</option></select>
+ <div style="margin-top:6px">${colorBy=="year"?`<p class="muted">${Y0} 及以前 → ${Y1}</p><div style="display:flex">${(document.documentElement.dataset.theme=="dark"?RAMPD:RAMP).map(c=>`<i style="background:${c};height:12px;flex:1"></i>`).join("")}</div>`:CKC.map((c,i)=>`<label class="row"><i class="sw" style="background:var(--c${i})"></i><span>${esc(c[1])}</span><b>${c[2]}</b></label>`).join("")+`<label class="row"><i class="sw" style="background:var(--other)"></i><span>其他</span></label>`}</div>
+ <h2>收藏夹</h2><p><button id="all">全选</button> <button id="none">全不选</button></p>${[...cm].sort((a,b)=>a[0]<b[0]?-1:1).map(([c,k])=>`<label class="row" style="padding-left:${12*(c.split(" / ").length-1)}px"><input type="checkbox" data-c="${esc(c)}" ${collOff.has(c)?"":"checked"}><span>${esc(c.split(" / ").at(-1)||"未归类")}</span><b>${k}</b></label>`).join("")}`;
+ const L=$("#left");$("#cb").value=colorBy;$("#cb").onchange=e=>{colorBy=e.target.value;left();redraw()};$("#hi").onchange=e=>{hideIso=e.target.checked;redraw()};$("#no").onchange=e=>{noteOnly=e.target.checked;redraw()};
+ L.querySelectorAll("[data-k]").forEach(b=>b.onchange=()=>{on[b.dataset.k]=b.checked;draw()});L.querySelectorAll("[data-c]").forEach(b=>b.onchange=()=>{b.checked?collOff.delete(b.dataset.c):collOff.add(b.dataset.c);redraw()});
+ $("#all").onclick=()=>{collOff.clear();left();redraw()};$("#none").onclick=()=>{collOff=new Set(cm.keys());left();redraw()}}
+function redraw(){if(view=="graph")draw();else other()}
+function other(){const V=N.filter(x=>shown(x)&&match(x)),D=$("#"+view);if(!V.length){D.innerHTML='<p class="muted">当前筛选下没有文献。</p>';return}
+ if(view=="time"){const y=V.filter(x=>x.year);if(!y.length){D.innerHTML='<p class="muted">没有带年份的文献。</p>';return}const a=Math.min(...y.map(x=>x.year)),b=Math.max(...y.map(x=>x.year)),w=Math.max(640,D.clientWidth-40),h=Math.max(380,D.clientHeight-90),mx=Math.max(1,...y.map(x=>x.in.length)),X=v=>46+(w-70)*(b==a?.5:(v-a)/(b-a)),Yp=v=>h-34-(h-64)*Math.sqrt(v/mx);const st=Math.max(1,Math.ceil((b-a)/12)),seen=new Map;
+  D.innerHTML=`<p class="muted">横轴＝年份，纵轴＝被本库文献引用的次数（平方根刻度）。${V.length-y.length?V.length-y.length+" 篇缺年份，未画出。":""}</p><svg width="${w}" height="${h}" role="img" aria-label="时间轴散点图">${Array.from({length:Math.floor((b-a)/st)+1},(_,i)=>a+i*st).map(v=>`<line x1="${X(v)}" x2="${X(v)}" y1="20" y2="${h-34}" stroke="var(--line)"/><text x="${X(v)}" y="${h-14}" text-anchor="middle" font-size="12" fill="var(--ink2)">${v}</text>`).join("")}${[0,Math.round(mx/4),mx].filter((v,i,s)=>s.indexOf(v)==i).map(v=>`<text x="36" y="${Yp(v)+4}" text-anchor="end" font-size="12" fill="var(--ink2)">${v}</text>`).join("")}${y.map(x=>{const k=x.year+"|"+x.in.length,c=seen.get(k)||0;seen.set(k,c+1);return`<circle data-i="${x.id}" cx="${X(x.year)+((c%2?1:-1)*Math.ceil((c%8)/2)*4)}" cy="${Yp(x.in.length)-Math.floor(c/8)*7}" r="4.5" fill="${color(x)}" stroke="var(--surface)" stroke-width="1.5" style="cursor:pointer"/>`}).join("")}</svg>`;
+  D.querySelectorAll("circle").forEach(c=>{c.onclick=()=>pick(+c.dataset.i);c.onpointermove=e=>{const r=$("#main").getBoundingClientRect();tip(+c.dataset.i,e.clientX-r.left,e.clientY-r.top)};c.onpointerleave=()=>tip(null)})}
+ if(view=="words"){const c=f=>{const m=new Map;V.forEach(x=>f(x).forEach(t=>m.set(t,(m.get(t)||0)+1)));return[...m].sort((a,b)=>b[1]-a[1]||(a[0]<b[0]?-1:1)).slice(0,30)},bars=a=>a.length?a.map(([t,k])=>`<div class="bar"><button data-t="${esc(t)}">${esc(t)}</button><i style="width:${100*k/a[0][1]}%"></i><span class="muted">${k}</span></div>`).join(""):'<p class="muted">没有数据。</p>',tg=V.filter(x=>x.tags.length).length;
+  D.innerHTML=`<h2>标题词频</h2>${bars(c(x=>x.tok))}<h2>标签（${tg}/${V.length} 篇有标签）</h2>${bars(c(x=>x.tags))}`;D.querySelectorAll("[data-t]").forEach(b=>b.onclick=()=>{$("#q").value=b.dataset.t;query=b.dataset.t.toLowerCase();setView("graph")})}
+ if(view=="list"){D.innerHTML=`<table><thead><tr>${["题名","第一作者","年份","期刊","本库被引","引用本库","主题"].map((t,i)=>`<th data-s="${i}">${t}</th>`).join("")}</tr></thead><tbody></tbody></table>`;const f=[x=>x.title,x=>x.authors[0]||"",x=>x.year||0,x=>x.journal,x=>x.in.length,x=>x.refs.length,x=>x.cl];
+  const fill=(i,d)=>{const s=[...V].sort((a,b)=>{const p=f[i](a),q=f[i](b);return d*(p<q?-1:p>q?1:0)});D.querySelector("tbody").innerHTML=s.map(x=>`<tr><td><button class="item" style="border:0;padding:0" data-i="${x.id}">${esc(x.title)}</button></td><td>${esc((x.authors[0]||"").split(",")[0])}</td><td class="n">${x.year||""}</td><td>${esc(x.journal)}</td><td class="n">${x.in.length}</td><td class="n">${x.ft===false?"无全文":x.refs.length}</td><td class="n">${CL[x.cl].ids.length>1?x.cl+1:"—"}</td></tr>`).join("");D.querySelectorAll("[data-i]").forEach(b=>b.onclick=()=>pick(+b.dataset.i))};let cur=4,dir=-1;fill(4,-1);D.querySelectorAll("th").forEach(h=>h.onclick=()=>{const i=+h.dataset.s;dir=i==cur?-dir:(i==0||i==1||i==3?1:-1);cur=i;fill(i,dir)})}}
+function setView(v){view=v;document.querySelectorAll("[data-v]").forEach(b=>b.setAttribute("aria-pressed",b.dataset.v==v));for(const k of["time","words","list"])$("#"+k).style.display=k==v?"block":"none";tip(null);redraw()}
+function paint(){tip(null);sel=null;hover=null;query="";$("#q").value="";collOff.clear();$("#state").style.display="flex";$("#state").textContent="正在计算布局…";left();right();size();setTimeout(()=>{layoutStart();redraw()},20)}
+
+/* ---------- wiring ---------- */
+document.querySelectorAll("[data-v]").forEach(b=>b.onclick=()=>setView(b.dataset.v));$("#fit").onclick=()=>{touched=false;fit()};$("#q").oninput=e=>{query=e.target.value.trim().toLowerCase();redraw()};
+const setTheme=t=>{document.documentElement.dataset.theme=t;readPal();try{localStorage.setItem("zmap-theme",t)}catch{}};let th=null;try{th=localStorage.getItem("zmap-theme")}catch{}setTheme(th||(matchMedia("(prefers-color-scheme:dark)").matches?"dark":"light"));
+$("#theme").onclick=()=>{setTheme(document.documentElement.dataset.theme=="dark"?"light":"dark");left();redraw()};
+const dlg=$("#dlg"),fail=m=>{$("#err").hidden=!m;$("#err").textContent=m||""};$("#imp").onclick=()=>{fail();dlg.showModal()};$("#close").onclick=()=>dlg.close();
+function loadText(t,name){try{const ext=(name.split(".").pop()||"").toLowerCase();if(ext=="sqlite")throw Error("zotero.sqlite 请用 python -m artifactaudit.zotero_map 读取，再打开生成的页面");adopt(ext=="bib"?bib(t):ext=="ris"?ris(t):JSON.parse(t),name);dlg.close()}catch(e){fail("无法载入 "+name+"："+e.message);if(!dlg.open)dlg.showModal()}}
+$("#go").onclick=()=>loadText($("#paste").value,"粘贴内容.json");$("#file").onchange=e=>e.target.files[0]?.text().then(t=>loadText(t,e.target.files[0].name));
+addEventListener("dragover",e=>{e.preventDefault();$("#main").classList.add("drop")});addEventListener("dragleave",()=>$("#main").classList.remove("drop"));addEventListener("drop",e=>{e.preventDefault();$("#main").classList.remove("drop");const f=e.dataTransfer.files[0];if(f)/\.sqlite$/.test(f.name)?loadText("",f.name):f.text().then(t=>loadText(t,f.name))});
+new ResizeObserver(size).observe($("#main"));
+if(BUILT&&BUILT.nodes&&BUILT.nodes.length)adopt(BUILT);else{$("#state").textContent="没有内置数据：点「导入」或把 .json / .bib / .ris 拖到这里";readPal()}
+</script>
+</body>
+</html>
