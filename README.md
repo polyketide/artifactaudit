@@ -1,6 +1,6 @@
 # artifactaudit
 
-[![ci](https://github.com/polyketide/artifactaudit/actions/workflows/ci.yml/badge.svg)](https://github.com/polyketide/artifactaudit/actions/workflows/ci.yml)
+[![ci](https://github.com/polyketide/artifactaudit/actions/workflows/ci.yml/badge.svg)](https://github.com/polyketide/artifactaudit/actions/workflows/ci.yml) [![webapp](https://img.shields.io/badge/Web_App-Live_(Zero--Install_·_EN%2F日本語)-2563eb)](https://polyketide.github.io/artifactaudit/)
 
 Deterministic guardrails for AI-assisted research. Two things a language model cannot be trusted to do
 about its own output, done in plain Python that either fires or does not:
@@ -39,6 +39,18 @@ python3 examples/demo/run_audit_demo.py > examples/demo/audit_report.json
 ![artifactaudit CLI terminal run screenshot](examples/demo/terminal_demo.png)
 
 ![artifactaudit.zotero_map interactive offline HTML citation map preview](examples/demo/web_map_preview.png)
+
+
+### Interactive HTML: Choose Mode A (Browser) or Mode B (CLI `--html`)
+
+- **Mode A (Zero-Install Browser App)**: **[▶ Open Live Web App (`https://polyketide.github.io/artifactaudit/`)](https://polyketide.github.io/artifactaudit/)** — runs the unmodified Python stdlib package locally in your browser via WebAssembly (`EN / 日本語` toggle, `0` bytes uploaded to any server, one-click offline `.html` export).
+- **Mode B (Offline Single-File HTML from CLI)**: generate a zero-CDN standalone interactive file ([`examples/demo/citation_map.html`](examples/demo/citation_map.html)) for local review or automated pipelines:
+
+```bash
+python3 -m artifactaudit.zotero_map --out examples/demo/citation_map.html
+```
+
+![artifactaudit interactive browser web app preview](examples/demo/webapp_preview.png)
 
 ## Contents
 
